@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Polygon Dex Спреды</title>
+    <style>
+      :root {
+        color-scheme: light;
+        font-family: "Inter", "Segoe UI", Tahoma, sans-serif;
+        background: #f6f7fb;
+        color: #141824;
+      }
+
+      body {
+        margin: 0;
+        padding: 32px;
+      }
+
+      h1 {
+        margin-bottom: 16px;
+      }
+
+      .controls {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 16px;
+        margin-bottom: 20px;
+        align-items: flex-end;
+      }
+
+      .control {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+
+      label {
+        font-weight: 600;
+      }
+
+      input {
+        padding: 8px 12px;
+        border-radius: 8px;
+        border: 1px solid #d1d6e0;
+        min-width: 160px;
+        font-size: 14px;
+      }
+
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        background: #ffffff;
+        border-radius: 16px;
+        overflow: hidden;
+        box-shadow: 0 10px 24px rgba(15, 23, 42, 0.08);
+      }
+
+      thead {
+        background: #121726;
+        color: #ffffff;
+      }
+
+      th,
+      td {
+        padding: 14px 16px;
+        text-align: left;
+        border-bottom: 1px solid #e6e8ee;
+      }
+
+      tbody tr:hover {
+        background: #f2f4fb;
+      }
+
+      .tag {
+        display: inline-flex;
+        align-items: center;
+        padding: 4px 10px;
+        border-radius: 999px;
+        font-size: 12px;
+        font-weight: 600;
+        background: #eef1f8;
+        color: #394150;
+      }
+
+      .price-link {
+        text-decoration: none;
+        font-weight: 600;
+      }
+
+      .price-low {
+        color: #c72c2c;
+      }
+
+      .price-mid {
+        color: #d08b00;
+      }
+
+      .price-high {
+        color: #0b8a35;
+      }
+
+      .spread {
+        font-weight: 700;
+      }
+
+      .profit {
+        font-weight: 700;
+        color: #1f4d91;
+      }
+
+      .muted {
+        color: #667085;
+        font-size: 13px;
+        margin-top: 4px;
+      }
+
+      @media (max-width: 900px) {
+        body {
+          padding: 20px;
+        }
+
+        table {
+          display: block;
+          overflow-x: auto;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Polygon: цены на Sushi / Uniswap / QuickSwap</h1>
+    <div class="controls">
+      <div class="control">
+        <label for="spreadFilter">Минимальный спред, %</label>
+        <input id="spreadFilter" type="number" min="0" step="0.1" value="0" />
+      </div>
+      <div class="control">
+        <label for="depositInput">Депозит, USDC</label>
+        <input id="depositInput" type="number" min="0" step="10" value="1000" />
+      </div>
+      <div class="control">
+        <span class="tag">Комиссия: 0.3% за свап</span>
+        <span class="muted">Профит рассчитан для покупки на min и продажи на max.</span>
+      </div>
+    </div>
+
+    <table>
+      <thead>
+        <tr>
+          <th>Монета</th>
+          <th>Sushi</th>
+          <th>Uniswap</th>
+          <th>QuickSwap</th>
+          <th>Спред, %</th>
+          <th>Профит, USDC</th>
+        </tr>
+      </thead>
+      <tbody id="tableBody"></tbody>
+    </table>
+
+    <script>
+      const USDC_ADDRESS = "0x2791Bca1f2de4661ED88A30C99A7a9449Aa84174";
+      const SWAP_LINKS = {
+        sushi: (token) =>
+          `https://www.sushi.com/swap?chainId=137&token0=${USDC_ADDRESS}&token1=${token}`,
+        uniswap: (token) =>
+          `https://app.uniswap.org/#/swap?chain=polygon&inputCurrency=${USDC_ADDRESS}&outputCurrency=${token}`,
+        quickswap: (token) =>
+          `https://quickswap.exchange/#/swap?currency0=${USDC_ADDRESS}&currency1=${token}`,
+      };
+
+      const TOKENS = [
+        {
+          symbol: "WMATIC",
+          address: "0x0d500B1d8E8eF31E21C99d1Db9A6444d3ADf1270",
+          prices: { sushi: 0.73, uniswap: 0.731, quickswap: 0.725 },
+        },
+        {
+          symbol: "WETH",
+          address: "0x7ceB23fD6bC0adD59E62ac25578270cFf1b9f619",
+          prices: { sushi: 3512.2, uniswap: 3506.1, quickswap: 3520.9 },
+        },
+        {
+          symbol: "WBTC",
+          address: "0x1BFD67037B42Cf73acF2047067bd4F2C47D9BfD6",
+          prices: { sushi: 68850, uniswap: 68990, quickswap: 68720 },
+        },
+        {
+          symbol: "USDT",
+          address: "0xc2132D05D31c914a87C6611C10748AaCbC532",
+          prices: { sushi: 1.001, uniswap: 1.0003, quickswap: 1.0025 },
+        },
+        {
+          symbol: "DAI",
+          address: "0x8f3Cf7ad23Cd3CaDbD9735AFf958023239c6A063",
+          prices: { sushi: 0.9991, uniswap: 0.9984, quickswap: 1.0008 },
+        },
+        {
+          symbol: "AAVE",
+          address: "0xd6df932a45c0f255f85145f286ea0b292b21c90b",
+          prices: { sushi: 99.4, uniswap: 100.1, quickswap: 98.7 },
+        },
+        {
+          symbol: "UNI",
+          address: "0xb33EaAd8d922B1083446DC23f610c2567fB5180f",
+          prices: { sushi: 10.53, uniswap: 10.61, quickswap: 10.42 },
+        },
+        {
+          symbol: "SUSHI",
+          address: "0x0b3F868E0BE5597D5DB7fEB59E1CADBb0fdDa50a",
+          prices: { sushi: 1.46, uniswap: 1.48, quickswap: 1.44 },
+        },
+      ];
+
+      const spreadInput = document.getElementById("spreadFilter");
+      const depositInput = document.getElementById("depositInput");
+      const tableBody = document.getElementById("tableBody");
+      const SWAP_FEE = 0.003;
+
+      const formatNumber = (value, digits = 4) =>
+        value.toLocaleString("ru-RU", {
+          minimumFractionDigits: 0,
+          maximumFractionDigits: digits,
+        });
+
+      const formatPercent = (value) =>
+        value.toLocaleString("ru-RU", {
+          minimumFractionDigits: 2,
+          maximumFractionDigits: 2,
+        });
+
+      const renderTable = () => {
+        const minSpread = Number(spreadInput.value) || 0;
+        const deposit = Number(depositInput.value) || 0;
+
+        tableBody.innerHTML = "";
+
+        TOKENS.forEach((token) => {
+          const values = [
+            { dex: "sushi", value: token.prices.sushi },
+            { dex: "uniswap", value: token.prices.uniswap },
+            { dex: "quickswap", value: token.prices.quickswap },
+          ];
+          const sorted = [...values].sort((a, b) => a.value - b.value);
+          const low = sorted[0];
+          const mid = sorted[1];
+          const high = sorted[2];
+          const spread = ((high.value - low.value) / low.value) * 100;
+
+          if (spread < minSpread) {
+            return;
+          }
+
+          const grossProfit = deposit * (high.value / low.value - 1);
+          const fees = deposit * SWAP_FEE * 2;
+          const netProfit = grossProfit - fees;
+
+          const row = document.createElement("tr");
+          row.innerHTML = `
+            <td><strong>${token.symbol}</strong></td>
+            <td>${renderPriceLink(token, "sushi", low, mid, high)}</td>
+            <td>${renderPriceLink(token, "uniswap", low, mid, high)}</td>
+            <td>${renderPriceLink(token, "quickswap", low, mid, high)}</td>
+            <td class="spread">${formatPercent(spread)}</td>
+            <td class="profit">${formatNumber(netProfit, 2)}</td>
+          `;
+
+          tableBody.appendChild(row);
+        });
+      };
+
+      const renderPriceLink = (token, dex, low, mid, high) => {
+        const price = token.prices[dex];
+        let className = "price-link";
+        if (price === low.value) {
+          className += " price-low";
+        } else if (price === high.value) {
+          className += " price-high";
+        } else {
+          className += " price-mid";
+        }
+
+        return `<a class="${className}" href="${SWAP_LINKS[dex](token.address)}" target="_blank" rel="noreferrer">${formatNumber(
+          price,
+          price < 2 ? 6 : 4
+        )}</a>`;
+      };
+
+      spreadInput.addEventListener("input", renderTable);
+      depositInput.addEventListener("input", renderTable);
+
+      renderTable();
+    </script>
+  </body>
+</html>
